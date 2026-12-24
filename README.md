@@ -12,6 +12,11 @@ It tests both on [RAGTruth](https://github.com/ParticleMedia/RAGTruth), a set of
 a two-stage check that asks the model only when the guardrail is unsure, and
 includes a Lambda function that can run it.
 
+**[Try the cutoff explorer](https://yashbhadiyadra.github.io/bedrock-grounding-bench/)**. See
+how each threshold behaves on 900 answers, then paste your own scores to find a
+cutoff and how well it is likely to hold up. It runs in your browser and uploads
+nothing.
+
 ## What I found
 
 On 900 human-labelled test answers, 35% contained something unsupported.
@@ -93,6 +98,21 @@ uses the prices you typed in. It does not replace an AWS budget.
 `runs/policy.json` holds the calibrated `low` and `high`. To use the two-stage
 check, redeploy with those as the `Low` and `High` parameters. Test it on your own
 data first, because it did not help in this benchmark.
+
+## The cutoff explorer
+
+The page in `docs/` is static HTML and JavaScript with no build step. To run it
+locally:
+
+```bash
+python -m http.server -d docs
+node --test tests/stats.test.mjs
+```
+
+For your own data, it picks a cutoff on half of the answers, tests it on the other
+half, and repeats that 200 times. The ranges it shows are from answers the cutoff
+was not picked on. The font is Atkinson Hyperlegible Next, under the
+[SIL Open Font License](docs/fonts/OFL.txt).
 
 ## Method
 

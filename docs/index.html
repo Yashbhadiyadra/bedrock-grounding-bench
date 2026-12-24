@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find your Bedrock grounding cutoff</title>
+<meta name="description" content="See how a Bedrock Guardrails grounding threshold behaves on 900 human-checked answers, then test one on your own data.">
+<meta property="og:title" content="Find your Bedrock grounding cutoff">
+<meta property="og:description" content="At a 0.7 cutoff, 216 of 317 unsupported answers got through. Find a cutoff that works on your data.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23f47230'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>At a 0.7 cutoff, 216 of 317 unsupported answers got through</h1>
+    <p class="lead">Amazon Bedrock Guardrails can score how well a RAG answer is backed by its source. You choose the cutoff, and anything below it is flagged. Move the cutoff to see what it does to 900 answers that people checked by hand.</p>
+  </header>
+
+  <section aria-label="Cutoff explorer">
+    <div class="controls">
+      <fieldset class="switch">
+        <legend>Checked by</legend>
+        <label><input type="radio" name="judge" value="guardrail" checked><span>Guardrail score</span></label>
+        <label><input type="radio" name="judge" value="model"><span>Nova 2 Lite</span></label>
+      </fieldset>
+      <label class="field">Answers from
+        <select id="task">
+          <option value="all">All tasks</option>
+          <option value="0">Questions and answers</option>
+          <option value="1">News summaries</option>
+          <option value="2">Business descriptions</option>
+        </select>
+      </label>
+    </div>
+    <div class="cutoff" id="cutoff-control">
+      <label for="cutoff">Cutoff <output id="cutoff-value" for="cutoff">0.70</output></label>
+      <input type="range" id="cutoff" min="0" max="0.99" step="0.01" value="0.7">
+    </div>
+    <p id="summary" class="summary" aria-live="polite"></p>
+    <p class="key">Each dot is one answer. <strong>Solid dots are mistakes.</strong></p>
+    <div class="fields">
+      <figure>
+        <figcaption><b id="missed-title"></b><span id="missed-note"></span></figcaption>
+        <svg id="unsupported" class="dots orange" role="img"></svg>
+      </figure>
+      <figure>
+        <figcaption><b id="blocked-title"></b><span id="blocked-note"></span></figcaption>
+        <svg id="supported" class="dots blue" role="img"></svg>
+      </figure>
+    </div>
+    <p id="cost" class="note"></p>
+  </section>
+
+  <section>
+    <h2>Why the score misleads</h2>
+    <p>These six answers went through a deployed guardrail and Nova 2 Lite. The sources are made up, but the scores and verdicts are real. The guardrail column follows the cutoff you set above.</p>
+    <div id="examples"></div>
+  </section>
+
+  <section id="tool">
+    <h2>Find a cutoff for your own data</h2>
+    <p>Score some of your answers, mark each one as supported or not, and paste them here. Everything runs in your browser. Your data is not uploaded.</p>
+    <div class="tool">
+      <div>
+        <label for="data">Scores and labels, one answer per line</label>
+        <textarea id="data" rows="9" spellcheck="false" placeholder="score,supported&#10;0.93,true&#10;0.41,false"></textarea>
+        <div class="buttons">
+          <label class="button">Open a CSV file<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain"></label>
+          <button type="button" id="sample">Use sample data</button>
+        </div>
+        <fieldset class="goal">
+          <legend>What matters most?</legend>
+          <label><input type="radio" name="goal" value="f1" checked> A balance of both kinds of mistake</label>
+          <label><input type="radio" name="goal" value="catch"> Catching at least <input type="number" id="target" min="1" max="100" value="90" aria-label="Percent of unsupported answers to catch">% of unsupported answers</label>
+        </fieldset>
+      </div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+    <details>
+      <summary>How to get the scores</summary>
+      <p>Create a guardrail with a contextual grounding filter, then run this over answers you have labelled. Bedrock bills each call.</p>
+<pre><code>import boto3, csv
+
+bedrock = boto3.client("bedrock-runtime")
+
+def grounding_score(source, question, answer):
+    result = bedrock.apply_guardrail(
+        guardrailIdentifier="YOUR_GUARDRAIL_ID",
+        guardrailVersion="DRAFT",
+        source="OUTPUT",
+        outputScope="FULL",
+        content=[
+            {"text": {"text": source, "qualifiers": ["grounding_source"]}},
+            {"text": {"text": question, "qualifiers": ["query"]}},
+            {"text": {"text": answer, "qualifiers": ["guard_content"]}},
+        ],
+    )
+    filters = result["assessments"][0]["contextualGroundingPolicy"]["filters"]
+    return next(f["score"] for f in filters if f["type"] == "GROUNDING")
+
+# answers = [(source, question, answer, True or False), ...]
+with open("scores.csv", "w", newline="") as f:
+    out = csv.writer(f)
+    out.writerow(["score", "supported"])
+    for source, question, answer, supported in answers:
+        out.writerow([grounding_score(source, question, answer), supported])</code></pre>
+    </details>
+  </section>
+
+  <section>
+    <h2>About the numbers</h2>
+    <p>The answers come from the test split of <a href="https://github.com/ParticleMedia/RAGTruth">RAGTruth</a>, where people marked unsupported passages. An answer counts as unsupported if any part was marked. The scores were collected on December 24, 2026 in us-west-2, using one guardrail setup and one Nova 2 Lite prompt.</p>
+    <p>The data is English and the answers come from 2023 models, so your best cutoff will probably differ. The <a href="https://github.com/Yashbhadiyadra/bedrock-grounding-bench">code, method and every verdict</a> are on GitHub.</p>
+  </section>
+</main>
+<footer>Built by <a href="https://github.com/Yashbhadiyadra">Yash Bhadiyadra</a>. Not affiliated with AWS.</footer>
+<div id="tip" role="status" hidden></div>
+</body>
+</html>

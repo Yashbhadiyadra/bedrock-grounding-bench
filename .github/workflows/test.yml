@@ -12,3 +12,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
       - run: pytest -q
+      - run: node --test tests/stats.test.mjs
