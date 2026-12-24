@@ -142,3 +142,7 @@ project uses human labels, a held-out test split and a two-stage check.
 
 RAGTruth is MIT licensed, copyright 2023 Particle Media. This repo stores answer
 IDs, scores and verdicts, not the dataset text.
+
+## License
+
+MIT. The font in `docs/fonts` has its own license.
