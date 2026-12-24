@@ -1,5 +1,7 @@
 # Bedrock Grounding Bench
 
+[![test](https://github.com/Yashbhadiyadra/bedrock-grounding-bench/actions/workflows/test.yml/badge.svg)](https://github.com/Yashbhadiyadra/bedrock-grounding-bench/actions/workflows/test.yml)
+
 RAG answers can sound right and still say things the source never said. Amazon
 Bedrock gives you two ways to catch that: the Guardrails contextual grounding
 check, which returns a score, and a model acting as judge.
@@ -50,7 +52,8 @@ day. These results are for this dataset, guardrail setup and prompt.
 ### Check the numbers yourself
 
 [verdicts.csv](results/bedrock/verdicts.csv) has every guardrail score and model
-verdict. This recomputes the main numbers without calling AWS:
+verdict. After the [setup](#reproduce-the-baseline) below, this recomputes the
+main numbers without calling AWS:
 
 ```bash
 python results/bedrock/recompute.py ragtruth
@@ -66,6 +69,8 @@ F1 (0.608 to 0.660) on all 2,675 test answers. Flagging everything scored 0.521.
 Needs Python 3.10+.
 
 ```bash
+git clone https://github.com/Yashbhadiyadra/bedrock-grounding-bench
+cd bedrock-grounding-bench
 pip install -e ".[dev]" && pytest -q
 git clone https://github.com/ParticleMedia/RAGTruth ragtruth
 grounding-bench run lexical --ragtruth ragtruth --runs results/lexical
@@ -74,6 +79,8 @@ grounding-bench report --ragtruth ragtruth --runs results/lexical
 
 ## Run it on Bedrock
 
+Needs the setup above, AWS credentials and the
+[SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html).
 Bedrock calls are billed. Look up current prices for your Region and model, set
 an AWS budget, and start with `--per-task 10`. Use a new `--runs`
 folder if you change the guardrail or model.
@@ -94,6 +101,8 @@ grounding-bench report $S $P
 Runs save every verdict, so you can stop and resume. `--max-usd` stops new work
 once the estimated spend reaches the limit. It can go over by one batch, and it
 uses the prices you typed in. It does not replace an AWS budget.
+
+To remove everything `sam deploy` created, run `sam delete`.
 
 `runs/policy.json` holds the calibrated `low` and `high`. To use the two-stage
 check, redeploy with those as the `Low` and `High` parameters. Test it on your own
