@@ -7,34 +7,54 @@ check, which returns a score, and a model acting as judge.
 This project answers a practical question: **when is the guardrail score enough,
 and when is it worth paying for a model call?**
 
-It tests both on [RAGTruth](https://github.com/ParticleMedia/RAGTruth), 17,790
-model answers whose hallucinated spans were marked by people. It then calibrates
+It tests both on [RAGTruth](https://github.com/ParticleMedia/RAGTruth), a set of
+17,790 model answers whose hallucinated spans were marked by people. It also tests
 a two-stage check that asks the model only when the guardrail is unsure, and
-deploys that check as a Lambda function.
+includes a Lambda function that can run it.
 
-## Results
+## What I found
 
-### Local baseline (complete, no AWS calls)
+On 900 human-labelled test answers, 35% contained something unsupported.
 
-The baseline scores an answer by the share of its words found in the source. Its
-threshold was chosen on 14,942 training answers. These are the 2,675 test answers.
-
-| System | Precision | Recall | F1 (95% CI) | Accuracy |
+| System | Precision | Recall | F1 (95% CI) | USD per 1,000 |
 |---|---|---|---|---|
-| flag everything | 0.353 | 1.000 | 0.521 | 0.353 |
-| word coverage | 0.510 | 0.846 | 0.636 (0.608 to 0.660) | 0.659 |
+| Flag everything | 0.352 | 1.000 | 0.521 | 0 |
+| Word coverage (local) | 0.446 | 0.931 | 0.603 (0.561 to 0.642) | 0 |
+| Guardrail, threshold 0.95 | 0.524 | 0.849 | 0.648 (0.604 to 0.689) | 0.37 |
+| Guardrail, then model if unsure | 0.548 | 0.852 | 0.667 (0.622 to 0.707) | 0.41 |
+| Nova 2 Lite on every answer | 0.839 | 0.722 | 0.776 (0.738 to 0.811) | 0.42 |
 
-| F1 by task | QA | Summary | Data2txt |
-|---|---|---|---|
-| flag everything | 0.309 | 0.370 | 0.783 |
-| word coverage | 0.416 | 0.436 | 0.784 |
+1. **A guardrail threshold of 0.7 missed most unsupported answers.** It caught 101
+   of 317, or 32% (95% CI 26% to 38%). The best threshold on the calibration
+   split was 0.95, which caught 85% but was right only about half the time.
+2. **Nova 2 Lite was more accurate for about the same price.** The guardrail was
+   faster: 0.2 seconds at the median, against 1.2 seconds.
+3. **The two-stage check did not pay off.** It cost as much as asking the model
+   every time and scored lower. On the calibration split it was within 0.01 F1 of
+   the model, but that did not hold on test. The splits differ: 45% of calibration
+   answers were unsupported, against 35% in test.
+4. **The guardrail score did not rank answers better than word overlap.** AUC was
+   0.776 against 0.792, and the difference is within noise.
 
-The overall score hides a weakness. On Data2txt, where answers describe a
-business from JSON, word coverage does no better than flagging everything.
+So the Lambda function asks the model about every answer by default. The full
+[report](results/bedrock/report.md) breaks results down by task.
 
-### Bedrock
+Run on December 24, 2026 in us-west-2, with prices from the AWS Price List that
+day. These results are for this dataset, guardrail setup and prompt.
 
-Not run yet. Add `runs/report.md` here with the date, Region and model ID.
+### Check the numbers yourself
+
+[verdicts.csv](results/bedrock/verdicts.csv) has every guardrail score and model
+verdict. This recomputes the main numbers without calling AWS:
+
+```bash
+python results/bedrock/recompute.py ragtruth
+```
+
+### Local baseline on the full dataset
+
+Word coverage, with its threshold chosen on 14,942 training answers, scored 0.636
+F1 (0.608 to 0.660) on all 2,675 test answers. Flagging everything scored 0.521.
 
 ## Reproduce the baseline
 
@@ -54,7 +74,7 @@ an AWS budget, and start with `--per-task 10`. Use a new `--runs`
 folder if you change the guardrail or model.
 
 ```bash
-sam build && sam deploy --guided       # creates the guardrail and the function
+sam deploy --guided       # creates the guardrail and the function
 
 P="--input-price X --output-price Y --unit-price Z"
 S="--ragtruth ragtruth --per-task 300 --runs runs"
@@ -70,8 +90,9 @@ Runs save every verdict, so you can stop and resume. `--max-usd` stops new work
 once the estimated spend reaches the limit. It can go over by one batch, and it
 uses the prices you typed in. It does not replace an AWS budget.
 
-`runs/policy.json` holds the calibrated `low` and `high`. Redeploy with those as
-the `Low` and `High` parameters. Until then, the function always asks the model.
+`runs/policy.json` holds the calibrated `low` and `high`. To use the two-stage
+check, redeploy with those as the `Low` and `High` parameters. Test it on your own
+data first, because it did not help in this benchmark.
 
 ## Method
 
@@ -100,4 +121,4 @@ Bedrock's grounding score on a support bot, with labels from a model grader. Thi
 project uses human labels, a held-out test split and a two-stage check.
 
 RAGTruth is MIT licensed, copyright 2023 Particle Media. This repo stores answer
-IDs and scores, not the dataset text.
+IDs, scores and verdicts, not the dataset text.
