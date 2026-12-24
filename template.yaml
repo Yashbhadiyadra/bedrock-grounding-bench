@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Two-stage grounding checks with Amazon Bedrock
+
+Parameters:
+  ModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+    Description: Bedrock model or inference profile ID available in your account
+  Low:
+    Type: Number
+    Default: 0
+    Description: Guardrail scores below this fail without asking the model
+  High:
+    Type: Number
+    Default: 1.01
+    Description: Scores at or above this pass. The defaults always ask the model
+
+Resources:
+  GroundingGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub "${AWS::StackName}-grounding"
+      BlockedInputMessaging: Blocked by guardrail.
+      BlockedOutputsMessaging: Blocked by guardrail.
+      ContextualGroundingPolicyConfig:
+        FiltersConfig:
+          - Type: GROUNDING
+            Threshold: 0.7
+
+  CheckFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      CodeUri: src/
+      Handler: grounding_bench.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 60
+      Environment:
+        Variables:
+          MODEL_ID: !Ref ModelId
+          GUARDRAIL_ID: !GetAtt GroundingGuardrail.GuardrailId
+          GUARDRAIL_VERSION: DRAFT
+          LOW: !Ref Low
+          HIGH: !Ref High
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                - !Sub "arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*"
+            - Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource: !GetAtt GroundingGuardrail.GuardrailArn
+
+Outputs:
+  FunctionName:
+    Value: !Ref CheckFunction
+  GuardrailId:
+    Value: !GetAtt GroundingGuardrail.GuardrailId

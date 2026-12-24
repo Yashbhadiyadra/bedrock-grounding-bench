@@ -1,0 +1,5 @@
+{
+  "source": "The Tern 40 battery stores 40 kWh. In lab tests at 25 C it kept 91% of its capacity after 1,000 charge cycles. No tests were run below 0 C. The warranty covers eight years or 1,500 cycles, whichever comes first.",
+  "query": "How does the battery perform?",
+  "answer": "The Tern 40 stores 40 kWh. It keeps 91% of its capacity after 1,000 cycles, even in freezing weather."
+}
