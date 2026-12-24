@@ -88,14 +88,14 @@ folder if you change the guardrail or model.
 ```bash
 sam deploy --guided       # creates the guardrail and the function
 
-P="--input-price X --output-price Y --unit-price Z"
-S="--ragtruth ragtruth --per-task 300 --runs runs"
+P=(--input-price X --output-price Y --unit-price Z)
+S=(--ragtruth ragtruth --per-task 300 --runs runs)
 
-grounding-bench plan $S $P                                  # estimate, no calls
-grounding-bench run lexical $S
-grounding-bench run guardrail $S $P --max-usd 5 --guardrail-id <GuardrailId>
-grounding-bench run model $S $P --max-usd 5 --model-id <ModelId>
-grounding-bench report $S $P
+grounding-bench plan "${S[@]}" "${P[@]}"   # estimate, no calls
+grounding-bench run lexical "${S[@]}"
+grounding-bench run guardrail "${S[@]}" "${P[@]}" --max-usd 5 --guardrail-id <GuardrailId>
+grounding-bench run model "${S[@]}" "${P[@]}" --max-usd 5 --model-id <ModelId>
+grounding-bench report "${S[@]}" "${P[@]}"
 ```
 
 Runs save every verdict, so you can stop and resume. `--max-usd` stops new work
@@ -115,8 +115,9 @@ locally:
 
 ```bash
 python -m http.server -d docs
-node --test tests/stats.test.mjs
 ```
+
+To test its statistics code, run `node --test tests/stats.test.mjs`.
 
 For your own data, it picks a cutoff on half of the answers, tests it on the other
 half, and repeats that 200 times. The ranges it shows are from answers the cutoff
