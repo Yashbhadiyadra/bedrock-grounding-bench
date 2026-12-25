@@ -49,6 +49,22 @@ So the Lambda function asks the model about every answer by default. The full
 Run on December 24, 2026 in us-west-2, with prices from the AWS Price List that
 day. These results are for this dataset, guardrail setup and prompt.
 
+### Results by task
+
+The best threshold depended on the task. Each task has 300 test answers. The number of unsupported
+answers in each is in brackets.
+
+| Task | Guardrail at 0.7: recall / F1 | Guardrail at 0.95: recall / F1 | Nova 2 Lite: recall / F1 |
+| --- | --- | --- | --- |
+| Question answering (53) | 0.72 / 0.62 | 0.92 / 0.45 | 0.60 / 0.59 |
+| News summaries (68) | 0.32 / 0.43 | 0.68 / 0.53 | 0.72 / 0.77 |
+| Business descriptions from JSON (196) | 0.21 / 0.34 | 0.89 / 0.79 | 0.76 / 0.83 |
+
+For question answering, 0.7 did about as well as Nova 2 Lite, and raising it to 0.95 made F1 worse.
+For descriptions written from JSON, 0.95 was much better. I split the results this way after seeing
+the overall numbers, and question answering has only 53 unsupported answers, so check this on your
+own data. You can filter by task in the [cutoff explorer](https://yashbhadiyadra.github.io/bedrock-grounding-bench/).
+
 ### Check the numbers yourself
 
 [verdicts.csv](results/bedrock/verdicts.csv) has every guardrail score and model
