@@ -22,13 +22,17 @@ def cost(row, prices):
     )
 
 
-def read_rows(path):
-    """Latest row for each item. A later retry replaces an earlier error."""
+def _read_all(path):
     path = Path(path)
     if not path.exists():
-        return {}
+        return []
     with path.open(encoding="utf-8") as handle:
-        return {row["id"]: row for row in map(json.loads, handle)}
+        return [json.loads(line) for line in handle]
+
+
+def read_rows(path):
+    """Latest row for each item. A later retry replaces an earlier error."""
+    return {row["id"]: row for row in _read_all(path)}
 
 
 def _check(judge, item):
@@ -38,7 +42,7 @@ def _check(judge, item):
         row["predicted"] = verdict.pop("supported")
         return row | verdict
     except JudgeError as err:
-        return row | {"predicted": None, "error": str(err)}
+        return row | {"predicted": None, "error": str(err)} | err.usage
     except (ConnectionError, ReadTimeoutError) as err:
         return row | {"predicted": None, "error": type(err).__name__}
     except ClientError as err:
@@ -50,10 +54,11 @@ def _check(judge, item):
 
 def run(judge, items, path, workers=4, prices=None, max_usd=None):
     """Returns (rows, spent). Stops starting new work once max_usd is reached."""
-    rows = read_rows(path)
+    earlier = _read_all(path)
+    rows = {row["id"]: row for row in earlier}
     if any(row["config"] != judge.config for row in rows.values()):
         raise ValueError(f"{path} holds results from another setup, use a new folder")
-    spent = sum(cost(r, prices) for r in rows.values()) if prices else 0.0
+    spent = sum(cost(r, prices) for r in earlier) if prices else 0.0
     todo = iter([i for i in items if rows.get(i.id, {}).get("predicted") is None])
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as out, ThreadPoolExecutor(workers) as pool:

@@ -123,6 +123,18 @@ def test_run_stops_at_budget_and_counts_earlier_spend(tmp_path):
     assert judge.calls == 3
 
 
+def test_unusable_replies_count_towards_the_budget(bedrock, tmp_path):
+    client, stub = bedrock
+    prices = PRICES | {"input_per_million": 1e6 / 50}  # one USD per call
+    path, items = tmp_path / "r.jsonl", make_items(5)
+    for _ in range(3):
+        stub.add_response("converse", converse("I think so"))
+    _, spent = run(ModelJudge(client, "m"), items, path, 1, prices, max_usd=2)
+    assert spent == 2
+    _, spent = run(ModelJudge(client, "m"), items, path, 1, prices, max_usd=3)
+    assert spent == 3
+
+
 def test_run_refuses_to_mix_setups(tmp_path):
     path, other = tmp_path / "r.jsonl", FakeJudge()
     run(FakeJudge(), make_items(1), path)

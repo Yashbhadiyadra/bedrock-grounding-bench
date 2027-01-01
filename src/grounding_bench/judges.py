@@ -15,6 +15,10 @@ JUDGE_SYSTEM = (
 class JudgeError(RuntimeError):
     """The judge gave no usable verdict. Never counted as pass or fail."""
 
+    def __init__(self, message, **usage):
+        super().__init__(message)
+        self.usage = usage  # AWS bills the call even when the reply is unusable
+
 
 @dataclass
 class Verdict:
@@ -47,11 +51,21 @@ def _converse(client, model_id, system, user, max_tokens):
         messages=[{"role": "user", "content": [{"text": user}]}],
         inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
     )
-    if response["stopReason"] != "end_turn":
-        raise JudgeError(f"model stopped early: {response['stopReason']}")
-    blocks = response["output"]["message"]["content"]
-    text = "".join(block.get("text", "") for block in blocks)
-    return _json_object(text), response["usage"]
+    usage = {
+        "input_tokens": response["usage"]["inputTokens"],
+        "output_tokens": response["usage"]["outputTokens"],
+    }
+    try:
+        if response["stopReason"] != "end_turn":
+            raise JudgeError(f"model stopped early: {response['stopReason']}")
+        blocks = response["output"]["message"]["content"]
+        data = _json_object("".join(block.get("text", "") for block in blocks))
+        if not isinstance(data.get("supported"), bool):
+            raise JudgeError("model reply has no true/false verdict")
+    except JudgeError as err:
+        err.usage = usage
+        raise
+    return data, usage
 
 
 class ModelJudge:
@@ -70,14 +84,11 @@ class ModelJudge:
         data, usage = _converse(
             self.client, self.model_id, JUDGE_SYSTEM, prompt, 300
         )
-        if not isinstance(data.get("supported"), bool):
-            raise JudgeError("model reply has no true/false verdict")
         return Verdict(
             supported=data["supported"],
             reason=str(data.get("reason", "")),
             latency_ms=round((time.perf_counter() - start) * 1000),
-            input_tokens=usage["inputTokens"],
-            output_tokens=usage["outputTokens"],
+            **usage,
         )
 
 
@@ -109,6 +120,7 @@ class GuardrailJudge:
             ],
         )
         latency = round((time.perf_counter() - start) * 1000)
+        units = response["usage"]["contextualGroundingPolicyUnits"]
         for assessment in response["assessments"]:
             policy = assessment.get("contextualGroundingPolicy", {})
             for item in policy.get("filters", []):
@@ -117,11 +129,9 @@ class GuardrailJudge:
                         supported=item["score"] >= self.threshold,
                         score=item["score"],
                         latency_ms=latency,
-                        text_units=response["usage"][
-                            "contextualGroundingPolicyUnits"
-                        ],
+                        text_units=units,
                     )
-        raise JudgeError("guardrail returned no grounding score")
+        raise JudgeError("guardrail returned no grounding score", text_units=units)
 
 
 STOPWORDS = frozenset(
